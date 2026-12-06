@@ -255,7 +255,7 @@ document.addEventListener("submit",async e=>{e.preventDefault();const f=e.target
 });
 
 (async()=>{
- try{const r=await fetch("programme.json");DOCS=await r.json()}catch(e){$("#main").innerHTML=`<div class="empty">Programmtexte konnten nicht geladen werden.</div>`;return}
+ try{const r=await fetch("programme.json",{cache:"no-cache"});DOCS=await r.json()}catch(e){$("#main").innerHTML=`<div class="empty">Programmtexte konnten nicht geladen werden.</div>`;return}
  if(!DOCS.some(d=>d.id===docId))docId=DOCS[0].id;chap=CH()[0].id;render();
  if(me)$("#conn").style.display="none";else askName();
  try{await load()}catch(e){$("#conn").style.display="";$("#conn").textContent="Datenbank nicht erreichbar – Anträge können gerade nicht geladen werden."}
