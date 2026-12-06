@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Programmwerkstatt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, wie ein gut gesetztes Antragsbuch eines Parteitags
+   IDEA: Antragsbuch – Originaltext mit Zeilen-/Absatznummern links, Änderungsanträge am Rand
+   PICTURE: die Arbeitsfläche selbst: Absatz + Anträge nebeneinander
+   COLOUR and TYPE: Papierweiß, Tinte #14213d, Akzent Petrol #0b7a75; Source Serif für Programmtext, Inter für Bedienung
+   LAYOUT: Kapitelleiste links, Arbeitsfläche rechts; unter 860px gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#11151c);--paper:light-dark(#fff,#181d26);--ink:light-dark(#14213d,#e6e9ef);--mute:light-dark(#5b6475,#97a0b0);--line:light-dark(#e3e0d8,#2a3140);--acc:light-dark(#0b7a75,#4fc3bc);--accbg:light-dark(#e3f3f1,#13302e);--warn:light-dark(#9a5b00,#f0b35a);--red:light-dark(#a3302b,#f08a84)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:9px 14px;min-height:40px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea,input,select{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:16px;width:100%}
+textarea{min-height:90px;resize:vertical}
+.muted{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:22px max(4vw,16px) 14px;border-bottom:1px solid var(--line);background:var(--paper)}
+h1{font:600 clamp(24px,3vw,34px)/1.1 "Source Serif 4",Georgia,serif;margin:0;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--mute);font-size:14px}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap}
+nav.tabs button{border-radius:999px}
+nav.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.stats b{display:block;font-size:22px;color:var(--ink);font-weight:700}
+#conn{font-size:13px;padding:8px max(4vw,16px);background:var(--accbg);color:var(--ink)}
+</style>
+<header>
+  <div><h1>Programmwerkstatt</h1><p class="sub" id="docsub">Originaltext, Änderungsanträge, Status und Synopse an einem Ort</p></div>
+  <div class="stats" id="stats"></div>
+  <nav class="tabs" aria-label="Ansicht">
+    <button data-v="text" aria-pressed="true">Programmtext</button>
+    <button data-v="tracker" aria-pressed="false">Tracker</button>
+    <button data-v="synopse" aria-pressed="false">Synopse</button>
+  </nav>
+</header>
+<style>
+#docbar{display:flex;gap:6px;overflow-x:auto;padding:10px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+#docbar button{flex:none;text-align:left;line-height:1.25;padding:8px 14px}
+#docbar button small{display:block;color:var(--mute);font-size:12px}
+#docbar button[aria-pressed=true]{border-color:var(--acc);background:var(--accbg);box-shadow:inset 0 -3px 0 var(--acc)}
+.by-claude{font-size:12px;font-weight:600;color:var(--acc)}
+</style>
+<nav id="docbar" aria-label="Dokument"></nav>
+<div id="conn">Lade Anträge …</div>
+
+<style>
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:0;max-width:1400px;margin:0 auto}
+aside{border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
+aside h2{font-size:12px;font-weight:600;color:var(--mute);margin:14px 6px 6px}
+aside a{display:flex;justify-content:space-between;gap:8px;padding:7px 8px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:14px}
+aside a:hover{background:var(--accbg)}
+aside a.on{background:var(--accbg);font-weight:600}
+aside a span.n{color:var(--mute);font-size:12px;white-space:nowrap}
+main{padding:22px max(3vw,16px) 80px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;gap:4px;padding:10px}aside h2{display:none}aside a{flex:none;white-space:nowrap}}
+</style>
+<div class="wrap">
+<aside id="toc" aria-label="Kapitel"></aside>
+<main id="main"></main>
+</div>
+
+<style>
+.chap h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:0 0 4px}
+.chap .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:18px}
+.para{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.para.new{border-style:dashed}
+.ptext{font:17px/1.65 "Source Serif 4",Georgia,serif;display:grid;grid-template-columns:44px minmax(0,1fr)}
+.pnr{font:600 12px Inter,sans-serif;color:var(--mute);padding-top:5px}
+.side{display:flex;flex-direction:column;gap:10px}
+.ant{border-left:3px solid var(--acc);background:var(--bg);border-radius:0 10px 10px 0;padding:10px 12px}
+.ant[data-s=abgelehnt]{border-color:var(--red);opacity:.75}
+.ant[data-s=idee]{border-color:var(--mute)}
+.ant[data-s=diskussion]{border-color:var(--warn)}
+.ant .neu{font:16px/1.6 "Source Serif 4",Georgia,serif;white-space:pre-wrap}
+.ant .neu del{color:var(--red)}
+.ant .why{font-size:14px;color:var(--mute);margin:6px 0;white-space:pre-wrap}
+.ant .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.ant .meta select{width:auto;padding:5px 8px;font-size:14px}
+.ant .meta button{min-height:34px;padding:5px 10px;font-size:13px}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--accbg);white-space:nowrap}
+.cm{font-size:13px;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.cm p{margin:3px 0}
+.cm form{display:flex;gap:6px;margin-top:6px}
+.cm input{padding:6px 9px}
+.form{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.form .row{display:flex;gap:8px;flex-wrap:wrap}
+.empty{background:var(--paper);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--mute)}
+@media(max-width:980px){.para{grid-template-columns:1fr}}
+</style>
+
+<style>
+table{border-collapse:collapse;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600;background:var(--bg)}
+td.k{white-space:nowrap;font-weight:600}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.filters select,.filters input{width:auto}
+.syn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr);gap:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.syn>div{padding:12px 14px;border-bottom:1px solid var(--line);font:15px/1.6 "Source Serif 4",Georgia,serif;white-space:pre-wrap}
+.syn>div.h{font:600 12px Inter,sans-serif;color:var(--mute);background:var(--bg)}
+.syn>div.w{font:14px/1.5 Inter,sans-serif;color:var(--mute)}
+@media(max-width:700px){.syn{grid-template-columns:1fr}.syn>div.h{display:none}.syn>div::before{display:block;font:600 11px Inter,sans-serif;color:var(--mute);content:attr(data-l)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const ST=[["idee","Idee"],["diskussion","In Diskussion"],["einig","Einig"],["fertig","Fertig formuliert"],["abgelehnt","Verworfen"]];
+const stLabel=s=>(ST.find(x=>x[0]===s)||ST[0])[1];
+const ART={ersetzen:"Neufassung",ergaenzen:"Ergänzung",streichen:"Streichung"};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=s=>document.querySelector(s);
+let DOCS=[],db=true,me=null;
+const SB="https://bndfkdgaegyegojrmbxo.supabase.co",KEY="sb_publishable_GXvGCUeLUkOq6S-n-6bQ6A_btECnu23";
+const H={apikey:KEY,"Content-Type":"application/json"};
+try{me=localStorage.getItem("su-name")||null}catch(e){}
+let ants=[],cms=[];
+let docId="gp",view="text",chap=null,openForm=null,flt={s:"",q:"",c:""};
+try{const h=location.hash.slice(1);if(h)docId=h.split("-")[0]}catch(e){}
+
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2400)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const docsOf=snap=>{const arr=snap?.docs||snap||[];return arr.map(d=>({id:d.id,...(typeof d.data==="function"?d.data():d.data||{})}))};
+const who=id=>id==="claude"?"Claude (Analyse)":(id||"Jemand");
+const D=()=>DOCS.find(d=>d.id===docId)||DOCS[0];
+const CH=()=>D().chapters;
+const pid=(ch,i)=>`${docId}:${ch}:${i+1}`;
+const myAnts=()=>ants.filter(a=>a.doc===docId);
+function resolveNames(){}
+
+async function save(col,id,data,mode){
+ if(!me){askName();toast("Bitte zuerst deinen Namen eingeben");return false}
+ try{const list=col==="antraege"?ants:cms;let r;
+  if(mode==="del"){r=await fetch(`${SB}/rest/v1/items?col=eq.${col}&id=eq.${encodeURIComponent(id)}`,{method:"DELETE",headers:H})}
+  else{const cur=list.find(x=>x.id===id)||{};const full={...(mode==="upd"?cur:{}),...data};delete full.id;
+   r=await fetch(`${SB}/rest/v1/items`,{method:"POST",headers:{...H,Prefer:"resolution=merge-duplicates"},body:JSON.stringify({col,id,data:full,updated_at:new Date().toISOString()})})}
+  if(!r.ok)throw new Error(r.status+" "+await r.text());await load();return true}
+ catch(e){toast("Speichern fehlgeschlagen: "+(e.message||e));return false}}
+async function load(){const r=await fetch(`${SB}/rest/v1/items?select=col,id,data`,{headers:H});if(!r.ok)throw new Error(r.status);const rows=await r.json();
+ ants=rows.filter(x=>x.col==="antraege").map(x=>({id:x.id,...x.data}));cms=rows.filter(x=>x.col==="kommentare").map(x=>({id:x.id,...x.data}));
+ if(!document.querySelector("form.form input:focus,form.form textarea:focus,.cm input:focus"))render()}
+function askName(){const c=$("#conn");c.style.display="";c.innerHTML=`<form id="nm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label for="nmi">Wer bist du? Dein Name steht an deinen Anträgen und Kommentaren.</label><input id="nmi" style="max-width:220px" placeholder="Vorname" value="${esc(me||"")}"><button class="pri">Speichern</button></form>`}
+document.addEventListener("submit",e=>{if(e.target.id!=="nm")return;e.preventDefault();e.stopImmediatePropagation();const v=$("#nmi").value.trim();if(!v)return;me=v;try{localStorage.setItem("su-name",v)}catch(x){}$("#conn").style.display="none";render()},true);
+
+function paraText(a){const c=CH().find(c=>c.id===a.ch);if(!c)return null;const m=/:(\d+)$/.exec(a.p||"");return m?c.p[+m[1]-1]:null}
+function pRef(a){const m=/:(\d+)$/.exec(a.p||"");return m?`${a.ch}.${m[1]}`:`${a.ch} neu`}
+
+function renderDocbar(){$("#docbar").innerHTML=DOCS.map(d=>{const n=ants.filter(a=>a.doc===d.id).length;
+ return `<button data-doc="${d.id}" aria-pressed="${d.id===docId}">${esc(d.title)}<small>${esc(d.sub)} · ${n} Anträge</small></button>`}).join("")}
+function renderStats(){const as=myAnts(),by=s=>as.filter(a=>a.status===s).length,np=CH().reduce((n,c)=>n+c.p.length,0);
+ $("#stats").innerHTML=`<div><b>${np}</b>Absätze</div><div><b>${as.length}</b>Anträge</div><div><b>${by("idee")+by("diskussion")}</b>offen</div><div><b>${by("einig")+by("fertig")}</b>einig</div>`}
+function renderToc(){const c={};for(const a of myAnts())c[a.ch]=(c[a.ch]||0)+1;
+ $("#toc").innerHTML=CH().map(k=>`<a href="#${docId}" data-c="${esc(k.id)}" class="${view==="text"&&chap===k.id?"on":""}" style="${/\./.test(k.id)?"padding-left:20px":""}"><span>${esc(k.t)}</span><span class="n">${c[k.id]?c[k.id]+" Antr.":""}</span></a>`).join("")+
+ `<a href="#${docId}" data-c="NEU" class="${chap==="NEU"?"on":""}"><span>+ Neue Kapitel / Themen</span><span class="n">${c.NEU?c.NEU+" Antr.":""}</span></a>`}
+
+function antHTML(a){const vs=a.votes||[];const mine=me&&vs.includes(me);const cs=cms.filter(c=>c.ant===a.id).sort((x,y)=>x.t-y.t);
+ return `<div class="ant" data-s="${esc(a.status)}">
+ ${a.titel?`<div style="font-weight:600;margin-bottom:4px">${esc(a.titel)}</div>`:""}
+ ${a.art==="streichen"?`<div class="neu"><del>Streichen</del>${a.neu?"\n"+esc(a.neu):""}</div>`:`<div class="neu">${esc(a.neu)}</div>`}
+ ${a.why?`<div class="why">${esc(a.why)}</div>`:""}
+ <div class="meta"><span class="pill">${esc(ART[a.art]||a.art)}</span>
+ <select data-act="st" data-id="${esc(a.id)}" aria-label="Status">${ST.map(([k,l])=>`<option value="${k}"${a.status===k?" selected":""}>${l}</option>`).join("")}</select>
+ <button data-act="vote" data-id="${esc(a.id)}" aria-pressed="${!!mine}">${mine?"✓ ":""}Zustimmung ${vs.length}</button>
+ <button data-act="edit" data-id="${esc(a.id)}">Bearbeiten</button>
+ <button data-act="del" data-id="${esc(a.id)}">Löschen</button>
+ <span class="${a.by==="claude"?"by-claude":"muted"}">${esc(who(a.by))}</span></div>
+ <div class="cm">${cs.map(c=>`<p><b>${esc(who(c.by))}:</b> ${esc(c.text)}</p>`).join("")}
+ <form data-act="cm" data-id="${esc(a.id)}"><input name="t" placeholder="Kommentar …" aria-label="Kommentar"><button>Senden</button></form></div></div>`}
+
+function formHTML(p,ch,orig,a){a=a||{};return `<form class="form" data-act="new" data-p="${esc(p)}" data-c="${esc(ch)}" data-id="${esc(a.id||"")}">
+ <div class="row"><select name="art" aria-label="Art" style="width:auto">${Object.entries(ART).map(([k,l])=>`<option value="${k}"${(a.art||"ersetzen")===k?" selected":""}>${l}</option>`).join("")}</select>
+ ${ch==="NEU"?`<input name="titel" placeholder="Thema / Kapitelüberschrift" value="${esc(a.titel||"")}" style="flex:1">`:""}</div>
+ <textarea name="neu" placeholder="Neuer Wortlaut">${esc(a.neu??orig??"")}</textarea>
+ <textarea name="why" placeholder="Begründung (kurz)" style="min-height:60px">${esc(a.why||"")}</textarea>
+ <div class="row"><button class="pri">${a.id?"Änderung speichern":"Antrag speichern"}</button><button type="button" data-act="cancel">Abbrechen</button></div></form>`}
+
+function renderText(){if(chap==="NEU")return renderNew();const c=CH().find(x=>x.id===chap)||CH()[0];chap=c.id;
+ const as=myAnts();let h=`<section class="chap"><div class="bar"><div><h2>${esc(c.t)}</h2><span class="muted">${c.p.length} Absätze · ${as.filter(a=>a.ch===chap).length} Anträge</span></div>
+ <button data-act="open" data-p="${esc(docId+":"+chap+":neu")}">+ Neuen Absatz vorschlagen</button></div>`;
+ if(openForm===docId+":"+chap+":neu")h+=`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Neuer Absatz für dieses Kapitel</span></div><div class="side">${formHTML(openForm,chap,"")}</div></div>`;
+ if(!c.p.length)h+=`<div class="empty">Überschrift ohne eigenen Text – die Absätze stehen in den Unterkapiteln.</div>`;
+ c.p.forEach((t,i)=>{const id=pid(chap,i);const ps=as.filter(a=>a.p===id);const ed=ps.find(a=>openForm==="edit:"+a.id);
+  h+=`<div class="para" id="p-${esc(id)}"><div class="ptext"><span class="pnr">${esc(chap)}.${i+1}</span><span>${esc(t)}</span></div>
+  <div class="side">${ps.map(a=>openForm==="edit:"+a.id?formHTML(id,chap,t,a):antHTML(a)).join("")}${openForm===id?formHTML(id,chap,t):`<button data-act="open" data-p="${esc(id)}">+ Änderung vorschlagen</button>`}</div></div>`});
+ const free=as.filter(a=>a.ch===chap&&/:neu$/.test(a.p));
+ if(free.length)h+=`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Vorgeschlagene neue Absätze</span></div><div class="side">${free.map(a=>openForm==="edit:"+a.id?formHTML(a.p,chap,"",a):antHTML(a)).join("")}</div></div>`;
+ return h+"</section>"}
+function renderNew(){const as=myAnts().filter(a=>a.ch==="NEU");const p=docId+":NEU:neu";
+ return `<section class="chap"><div class="bar"><div><h2>Neue Kapitel und Themen</h2><span class="muted">Was im Programm noch fehlt</span></div><button data-act="open" data-p="${p}">+ Neues Thema vorschlagen</button></div>
+ ${openForm===p?`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Neues Thema</span></div><div class="side">${formHTML(p,"NEU","")}</div></div>`:""}
+ ${as.length?`<div class="side">${as.map(a=>openForm==="edit:"+a.id?formHTML(a.p,"NEU","",a):antHTML(a)).join("")}</div>`:`<div class="empty">Noch keine neuen Themen.</div>`}</section>`}
+
+function renderTracker(){let as=myAnts().filter(a=>(!flt.s||a.status===flt.s)&&(!flt.c||a.ch===flt.c)&&(!flt.q||((a.titel||"")+" "+a.neu+" "+a.why).toLowerCase().includes(flt.q.toLowerCase())));
+ const order=Object.fromEntries(CH().map((c,i)=>[c.id,i]));order.NEU=999;
+ as.sort((a,b)=>(order[a.ch]??998)-(order[b.ch]??998)||(b.votes||[]).length-(a.votes||[]).length);
+ return `<h2 style="font:600 26px 'Source Serif 4',serif;margin:0 0 12px">Alle Änderungsanträge · ${esc(D().title)}</h2>
+ <div class="filters"><select data-f="s" aria-label="Status"><option value="">Alle Status</option>${ST.map(([k,l])=>`<option value="${k}"${flt.s===k?" selected":""}>${l}</option>`).join("")}</select>
+ <select data-f="c" aria-label="Kapitel"><option value="">Alle Kapitel</option>${CH().map(c=>`<option value="${esc(c.id)}"${flt.c===c.id?" selected":""}>${esc(c.t)}</option>`).join("")}<option value="NEU"${flt.c==="NEU"?" selected":""}>Neue Themen</option></select>
+ <input data-f="q" placeholder="Suchen …" value="${esc(flt.q)}" style="max-width:240px" aria-label="Suche"></div>
+ ${as.length?`<table class="stack"><thead><tr><th>Stelle</th><th>Art</th><th>Vorschlag</th><th>Status</th><th>Zust.</th><th>Von</th></tr></thead><tbody>
+ ${as.map(a=>{const t=(a.titel?a.titel+": ":"")+(a.neu||a.why||"");return `<tr><td class="k"><a href="#${docId}" data-c="${esc(a.ch)}">${esc(pRef(a))}</a></td><td>${esc(ART[a.art]||a.art)}</td><td>${esc(t.slice(0,170))}${t.length>170?"…":""}</td><td>${esc(stLabel(a.status))}</td><td>${(a.votes||[]).length}</td><td>${esc(who(a.by))}</td></tr>`}).join("")}</tbody></table>`
+ :`<div class="empty">Keine Anträge für diesen Filter.</div>`}`}
+
+const done=()=>myAnts().filter(a=>a.status==="einig"||a.status==="fertig");
+function synText(){return done().map(a=>`[${pRef(a)}]${a.titel?" "+a.titel:""}\nALT: ${paraText(a)||"–"}\nNEU: ${a.art==="streichen"?"(gestrichen)":a.neu}\nBegründung: ${a.why||"–"}\n`).join("\n")}
+function renderSynopse(){const as=done();
+ let h=`<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h2 style="font:600 26px 'Source Serif 4',serif;margin:0">Synopse · ${esc(D().title)}</h2><button class="pri" data-act="copy">Synopse kopieren</button></div>
+ <p class="muted" style="margin-top:0">Alle Anträge mit Status „Einig“ oder „Fertig formuliert“.</p>`;
+ if(!as.length)return h+`<div class="empty">Noch keine beschlossenen Änderungen.</div>`;
+ h+=`<div class="syn"><div class="h">Bisherige Fassung</div><div class="h">Neue Fassung</div><div class="h">Begründung</div>`;
+ for(const a of as)h+=`<div data-l="Alt · ${esc(pRef(a))}"><b>${esc(pRef(a))}${a.titel?" "+esc(a.titel):""}</b>\n${esc(paraText(a)||"–")}</div><div data-l="Neu">${a.art==="streichen"?"<del>gestrichen</del>":esc(a.neu)}</div><div class="w" data-l="Begründung">${esc(a.why||"–")}</div>`;
+ return h+"</div>"}
+
+function render(){if(!DOCS.length)return;renderDocbar();renderStats();renderToc();$("#docsub").textContent=D().title+" · "+D().sub;
+ document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));
+ $("#main").innerHTML=view==="tracker"?renderTracker():view==="synopse"?renderSynopse():renderText()}
+function go(v,c){view=v;if(c)chap=c;openForm=null;render();window.scrollTo(0,0)}
+
+document.addEventListener("click",async e=>{
+ const dc=e.target.closest("[data-doc]");if(dc){docId=dc.dataset.doc;chap=CH()[0].id;flt={s:"",q:"",c:""};try{history.replaceState(null,"","#"+docId)}catch(x){}go(view);return}
+ const tab=e.target.closest("nav.tabs button");if(tab){go(tab.dataset.v);return}
+ const lk=e.target.closest("a[data-c]");if(lk){e.preventDefault();go("text",lk.dataset.c);return}
+ const b=e.target.closest("[data-act]");if(!b||b.tagName==="FORM"||b.tagName==="SELECT")return;
+ const a=b.dataset.act,id=b.dataset.id;
+ if(a==="open"){openForm=b.dataset.p;render();$("form[data-act=new] textarea")?.focus()}
+ else if(a==="edit"){openForm="edit:"+id;render()}
+ else if(a==="cancel"){openForm=null;render()}
+ else if(a==="vote"){const x=ants.find(y=>y.id===id);if(!x||!me)return (askName(),toast("Bitte zuerst deinen Namen eingeben"));const vs=new Set(x.votes||[]);vs.has(me)?vs.delete(me):vs.add(me);await save("antraege",id,{votes:[...vs]},"upd")}
+ else if(a==="del"){if(b.dataset.sure){await save("antraege",id,null,"del");for(const c of cms.filter(c=>c.ant===id))await save("kommentare",c.id,null,"del")}else{b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Löschen"}},3000)}}
+ else if(a==="copy"){try{await navigator.clipboard.writeText(synText());toast("Synopse kopiert")}catch(err){toast("Kopieren nicht erlaubt")}}
+});
+document.addEventListener("change",async e=>{
+ const s=e.target.closest("select[data-act=st]");if(s){await save("antraege",s.dataset.id,{status:s.value},"upd");return}
+ const f=e.target.closest("select[data-f]");if(f){flt[f.dataset.f]=f.value;render()}
+});
+document.addEventListener("input",e=>{const f=e.target.closest("input[data-f]");if(f){flt.q=f.value;const pos=f.selectionStart;render();const n=$("input[data-f=q]");n.focus();n.setSelectionRange(pos,pos)}});
+document.addEventListener("submit",async e=>{e.preventDefault();const f=e.target,a=f.dataset.act;
+ if(a==="new"){const art=f.art.value,neu=f.neu.value.trim();if(art!=="streichen"&&!neu)return toast("Bitte Wortlaut eingeben");
+  const base={art,neu,why:f.why.value.trim(),titel:f.titel?f.titel.value.trim():""};
+  const ok=f.dataset.id?await save("antraege",f.dataset.id,base,"upd"):await save("antraege",uid(),{...base,doc:docId,p:f.dataset.p,ch:f.dataset.c,status:"idee",votes:me?[me]:[],by:me||"",t:Date.now()});
+  if(ok){openForm=null;toast("Gespeichert");render()}}
+ else if(a==="cm"){const t=f.t.value.trim();if(!t)return;if(await save("kommentare",uid(),{ant:f.dataset.id,text:t,by:me||"",t:Date.now()}))f.reset()}
+});
+
+(async()=>{
+ try{const r=await fetch("programme.json");DOCS=await r.json()}catch(e){$("#main").innerHTML=`<div class="empty">Programmtexte konnten nicht geladen werden.</div>`;return}
+ if(!DOCS.some(d=>d.id===docId))docId=DOCS[0].id;chap=CH()[0].id;render();
+ if(me)$("#conn").style.display="none";else askName();
+ try{await load()}catch(e){$("#conn").style.display="";$("#conn").textContent="Datenbank nicht erreichbar – Anträge können gerade nicht geladen werden."}
+ setInterval(()=>{if(!document.hidden)load().catch(()=>{})},6000);
+})();
+}
+</script>
+</body></html>
