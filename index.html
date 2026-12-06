@@ -127,7 +127,7 @@ td.k{white-space:nowrap;font-weight:600}
 const ST=[["offen","Offen"],["angenommen","Angenommen"],["abgelehnt","Abgelehnt"]];
 const stLabel=s=>(ST.find(x=>x[0]===s)||ST[0])[1];
 let decs={},pin=null;try{pin=localStorage.getItem("su-pin")}catch(e){}
-const dec=a=>decs[a.id]||"offen";const pro=a=>(a.votes||[]).length,con=a=>(a.contra||[]).length,score=a=>pro(a)-con(a);
+const dec=a=>decs[a.id]?.status||"offen";const decBy=a=>decs[a.id]?.by||"";const pro=a=>(a.votes||[]).length,con=a=>(a.contra||[]).length,score=a=>pro(a)-con(a);
 const ART={ersetzen:"Neufassung",ergaenzen:"Ergänzung",streichen:"Streichung"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=s=>document.querySelector(s);
@@ -159,7 +159,7 @@ async function save(col,id,data,mode){
  catch(e){toast("Speichern fehlgeschlagen: "+(e.message||e));return false}}
 async function load(){const r=await fetch(`${SB}/rest/v1/items?select=col,id,data`,{headers:H});if(!r.ok)throw new Error(r.status);const rows=await r.json();
  ants=rows.filter(x=>x.col==="antraege").map(x=>({id:x.id,...x.data}));cms=rows.filter(x=>x.col==="kommentare").map(x=>({id:x.id,...x.data}));
- try{const d=await fetch(`${SB}/rest/v1/decisions?select=id,status`,{headers:H}).then(r=>r.json());decs=Object.fromEntries(d.map(x=>[x.id,x.status]))}catch(e){}
+ try{const d=await fetch(`${SB}/rest/v1/decisions?select=id,status,decided_by`,{headers:H}).then(r=>r.json());decs=Object.fromEntries(d.map(x=>[x.id,{status:x.status,by:x.decided_by}]))}catch(e){}
  if(!document.querySelector("form.form input:focus,form.form textarea:focus,.cm input:focus"))render()}
 function askName(){const c=$("#conn");c.style.display="";c.innerHTML=`<form id="nm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label for="nmi">Wer bist du? Dein Name steht an deinen Anträgen und Kommentaren.</label><input id="nmi" style="max-width:220px" placeholder="Vorname" value="${esc(me||"")}"><button class="pri">Speichern</button></form>`}
 document.addEventListener("submit",async e=>{if(e.target.id!=="pinf")return;e.preventDefault();e.stopImmediatePropagation();const v=$("#pini").value.trim();
@@ -184,7 +184,7 @@ function antHTML(a){const vs=a.votes||[],cs2=a.contra||[];const mine=me&&vs.incl
  ${a.art==="streichen"?`<div class="neu"><del>Streichen</del>${a.neu?"\n"+esc(a.neu):""}</div>`:`<div class="neu">${esc(a.neu)}</div>`}
  ${a.why?`<div class="why">${esc(a.why)}</div>`:""}
  <div class="meta"><span class="pill">${esc(ART[a.art]||a.art)}</span>
- <span class="pill dec-${esc(d)}">${esc(stLabel(d))}</span>
+ <span class="pill dec-${esc(d)}">${esc(stLabel(d))}${d!=="offen"&&decBy(a)?" · "+esc(decBy(a)):""}</span>
  <button data-act="vote" data-id="${esc(a.id)}" aria-pressed="${!!mine}">${mine?"✓ ":""}Dafür ${vs.length}</button>
  <button data-act="contra" data-id="${esc(a.id)}" aria-pressed="${!!mineC}">${mineC?"✓ ":""}Dagegen ${cs2.length}</button>
  ${pin?`<button class="pri" data-act="dec" data-s="angenommen" data-id="${esc(a.id)}">Annehmen</button><button data-act="dec" data-s="abgelehnt" data-id="${esc(a.id)}">Ablehnen</button>${d!=="offen"?`<button data-act="dec" data-s="offen" data-id="${esc(a.id)}">Zurücksetzen</button>`:""}`:""}
@@ -225,7 +225,7 @@ function renderTracker(){let as=myAnts().filter(a=>(!flt.s||dec(a)===flt.s)&&(!f
  <select data-f="c" aria-label="Kapitel"><option value="">Alle Kapitel</option>${CH().map(c=>`<option value="${esc(c.id)}"${flt.c===c.id?" selected":""}>${esc(c.t)}</option>`).join("")}<option value="NEU"${flt.c==="NEU"?" selected":""}>Neue Themen</option></select>
  <input data-f="q" placeholder="Suchen …" value="${esc(flt.q)}" style="max-width:240px" aria-label="Suche"></div>
  ${as.length?`<table class="stack"><thead><tr><th>Stelle</th><th>Art</th><th>Vorschlag</th><th>Entscheidung</th><th>Dafür</th><th>Dagegen</th><th>Saldo</th><th>Von</th></tr></thead><tbody>
- ${as.map(a=>{const t=(a.titel?a.titel+": ":"")+(a.neu||a.why||"");return `<tr><td class="k"><a href="#${docId}" data-c="${esc(a.ch)}">${esc(pRef(a))}</a></td><td>${esc(ART[a.art]||a.art)}</td><td>${esc(t.slice(0,170))}${t.length>170?"…":""}</td><td>${esc(stLabel(dec(a)))}</td><td>${pro(a)}</td><td>${con(a)}</td><td>${score(a)>0?"+":""}${score(a)}</td><td>${esc(who(a.by))}</td></tr>`}).join("")}</tbody></table>`
+ ${as.map(a=>{const t=(a.titel?a.titel+": ":"")+(a.neu||a.why||"");return `<tr><td class="k"><a href="#${docId}" data-c="${esc(a.ch)}">${esc(pRef(a))}</a></td><td>${esc(ART[a.art]||a.art)}</td><td>${esc(t.slice(0,170))}${t.length>170?"…":""}</td><td>${esc(stLabel(dec(a)))}${dec(a)!=="offen"&&decBy(a)?" ("+esc(decBy(a))+")":""}</td><td>${pro(a)}</td><td>${con(a)}</td><td>${score(a)>0?"+":""}${score(a)}</td><td>${esc(who(a.by))}</td></tr>`}).join("")}</tbody></table>`
  :`<div class="empty">Keine Anträge für diesen Filter.</div>`}`}
 
 const done=()=>myAnts().filter(a=>dec(a)==="angenommen");
