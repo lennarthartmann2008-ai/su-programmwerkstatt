@@ -60,6 +60,9 @@ aside h2{font-size:12px;font-weight:600;color:var(--mute);margin:14px 6px 6px}
 aside a{display:flex;justify-content:space-between;gap:8px;padding:7px 8px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:14px}
 aside a:hover{background:var(--accbg)}
 aside a.on{background:var(--accbg);font-weight:600}
+aside a.subl{padding:4px 8px 4px 22px;font-size:13px;color:var(--mute);border-left:2px solid var(--line);margin-left:10px;border-radius:0 6px 6px 0}
+aside a.subl:hover{color:var(--ink)}
+@media(max-width:860px){aside a.subl{display:none}}
 aside a span.n{color:var(--mute);font-size:12px;white-space:nowrap}
 main{padding:22px max(3vw,16px) 80px}
 @media(max-width:860px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;gap:4px;padding:10px}aside h2{display:none}aside a{flex:none;white-space:nowrap}}
@@ -172,7 +175,7 @@ function renderDocbar(){$("#docbar").innerHTML=DOCS.map(d=>{const n=ants.filter(
 function renderStats(){const as=myAnts(),by=s=>as.filter(a=>dec(a)===s).length,np=CH().reduce((n,c)=>n+c.p.filter(t=>!t.startsWith('## ')).length,0);
  $("#stats").innerHTML=`<div><b>${np}</b>Absätze</div><div><b>${as.length}</b>Anträge</div><div><b>${by("offen")}</b>offen</div><div><b>${by("angenommen")}</b>angenommen</div>`}
 function renderToc(){const c={};for(const a of myAnts())c[a.ch]=(c[a.ch]||0)+1;
- $("#toc").innerHTML=CH().map(k=>`<a href="#${docId}" data-c="${esc(k.id)}" class="${view==="text"&&chap===k.id?"on":""}" style="${/\./.test(k.id)?"padding-left:20px":""}"><span>${esc(k.t)}</span><span class="n">${c[k.id]?c[k.id]+" Antr.":""}</span></a>`).join("")+
+ $("#toc").innerHTML=CH().map(k=>`<a href="#${docId}" data-c="${esc(k.id)}" class="${view==="text"&&chap===k.id?"on":""}" style="${/\./.test(k.id)?"padding-left:20px":""}"><span>${esc(k.t)}</span><span class="n">${c[k.id]?c[k.id]+" Antr.":""}</span></a>`+(view==="text"&&chap===k.id?k.p.map((t,i)=>t.startsWith("## ")?`<a href="#${docId}" class="subl" data-c="${esc(k.id)}" data-sub="sub-${esc(k.id)}-${i}">${esc(t.slice(3))}</a>`:"").join(""):"")).join("")+
  `<a href="#${docId}" data-c="NEU" class="${chap==="NEU"?"on":""}"><span>+ Neue Kapitel / Themen</span><span class="n">${c.NEU?c.NEU+" Antr.":""}</span></a>`}
 
 function antHTML(a){const vs=a.votes||[],cs2=a.contra||[];const mine=me&&vs.includes(me),mineC=me&&cs2.includes(me),d=dec(a);const cs=cms.filter(c=>c.ant===a.id).sort((x,y)=>x.t-y.t);
@@ -203,7 +206,7 @@ function renderText(){if(chap==="NEU")return renderNew();const c=CH().find(x=>x.
  <button data-act="open" data-p="${esc(docId+":"+chap+":neu")}">+ Neuen Absatz vorschlagen</button></div>`;
  if(openForm===docId+":"+chap+":neu")h+=`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Neuer Absatz für dieses Kapitel</span></div><div class="side">${formHTML(openForm,chap,"")}</div></div>`;
  if(!c.p.length)h+=`<div class="empty">Überschrift ohne eigenen Text – die Absätze stehen in den Unterkapiteln.</div>`;
- let nr=0;c.p.forEach((t,i)=>{if(t.startsWith('## ')){h+=`<h3 class="sub">${esc(t.slice(3))}</h3>`;return}nr++;const id=pid(chap,i);const ps=as.filter(a=>a.p===id);const ed=ps.find(a=>openForm==="edit:"+a.id);
+ let nr=0;c.p.forEach((t,i)=>{if(t.startsWith('## ')){h+=`<h3 class="sub" id="sub-${esc(chap)}-${i}">${esc(t.slice(3))}</h3>`;return}nr++;const id=pid(chap,i);const ps=as.filter(a=>a.p===id);const ed=ps.find(a=>openForm==="edit:"+a.id);
   h+=`<div class="para" id="p-${esc(id)}"><div class="ptext"><span class="pnr">${esc(chap)}.${nr}</span><span>${esc(t)}</span></div>
   <div class="side">${ps.map(a=>openForm==="edit:"+a.id?formHTML(id,chap,t,a):antHTML(a)).join("")}${openForm===id?formHTML(id,chap,t):`<button data-act="open" data-p="${esc(id)}">+ Änderung vorschlagen</button>`}</div></div>`});
  const free=as.filter(a=>a.ch===chap&&/:neu$/.test(a.p));
@@ -243,7 +246,7 @@ function go(v,c){view=v;if(c)chap=c;openForm=null;render();window.scrollTo(0,0)}
 document.addEventListener("click",async e=>{
  const dc=e.target.closest("[data-doc]");if(dc){docId=dc.dataset.doc;chap=CH()[0].id;flt={s:"",q:"",c:""};try{history.replaceState(null,"","#"+docId)}catch(x){}go(view);return}
  const tab=e.target.closest("nav.tabs button[data-v]");if(tab){go(tab.dataset.v);return}
- const lk=e.target.closest("a[data-c]");if(lk){e.preventDefault();go("text",lk.dataset.c);return}
+ const lk=e.target.closest("a[data-c]");if(lk){e.preventDefault();const sb=lk.dataset.sub;if(sb&&chap===lk.dataset.c&&view==="text"){document.getElementById(sb)?.scrollIntoView({behavior:"smooth",block:"start"});return}go("text",lk.dataset.c);if(sb)setTimeout(()=>document.getElementById(sb)?.scrollIntoView({block:"start"}),50);return}
  const b=e.target.closest("[data-act]");if(!b||b.tagName==="FORM"||b.tagName==="SELECT")return;
  const a=b.dataset.act,id=b.dataset.id;
  if(a==="open"){openForm=b.dataset.p;render();$("form[data-act=new] textarea")?.focus()}
