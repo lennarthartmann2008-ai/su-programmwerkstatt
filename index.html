@@ -69,6 +69,7 @@ main{padding:22px max(3vw,16px) 80px}
 </div>
 
 <style>
+h3.sub{font:600 19px/1.25 "Source Serif 4",Georgia,serif;margin:26px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--acc)}
 .chap h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:0 0 4px}
 .chap .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:18px}
 .para{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
@@ -155,11 +156,11 @@ function askName(){const c=$("#conn");c.style.display="";c.innerHTML=`<form id="
 document.addEventListener("submit",e=>{if(e.target.id!=="nm")return;e.preventDefault();e.stopImmediatePropagation();const v=$("#nmi").value.trim();if(!v)return;me=v;try{localStorage.setItem("su-name",v)}catch(x){}$("#conn").style.display="none";render()},true);
 
 function paraText(a){const c=CH().find(c=>c.id===a.ch);if(!c)return null;const m=/:(\d+)$/.exec(a.p||"");return m?c.p[+m[1]-1]:null}
-function pRef(a){const m=/:(\d+)$/.exec(a.p||"");return m?`${a.ch}.${m[1]}`:`${a.ch} neu`}
+function pRef(a){const m=/:(\d+)$/.exec(a.p||"");if(!m)return `${a.ch} neu`;const c=CH().find(x=>x.id===a.ch);const n=c?c.p.slice(0,+m[1]).filter(t=>!t.startsWith('## ')).length:m[1];return `${a.ch}.${n}`}
 
 function renderDocbar(){$("#docbar").innerHTML=DOCS.map(d=>{const n=ants.filter(a=>a.doc===d.id).length;
  return `<button data-doc="${d.id}" aria-pressed="${d.id===docId}">${esc(d.title)}<small>${esc(d.sub)} · ${n} Anträge</small></button>`}).join("")}
-function renderStats(){const as=myAnts(),by=s=>as.filter(a=>a.status===s).length,np=CH().reduce((n,c)=>n+c.p.length,0);
+function renderStats(){const as=myAnts(),by=s=>as.filter(a=>a.status===s).length,np=CH().reduce((n,c)=>n+c.p.filter(t=>!t.startsWith('## ')).length,0);
  $("#stats").innerHTML=`<div><b>${np}</b>Absätze</div><div><b>${as.length}</b>Anträge</div><div><b>${by("idee")+by("diskussion")}</b>offen</div><div><b>${by("einig")+by("fertig")}</b>einig</div>`}
 function renderToc(){const c={};for(const a of myAnts())c[a.ch]=(c[a.ch]||0)+1;
  $("#toc").innerHTML=CH().map(k=>`<a href="#${docId}" data-c="${esc(k.id)}" class="${view==="text"&&chap===k.id?"on":""}" style="${/\./.test(k.id)?"padding-left:20px":""}"><span>${esc(k.t)}</span><span class="n">${c[k.id]?c[k.id]+" Antr.":""}</span></a>`).join("")+
@@ -187,12 +188,12 @@ function formHTML(p,ch,orig,a){a=a||{};return `<form class="form" data-act="new"
  <div class="row"><button class="pri">${a.id?"Änderung speichern":"Antrag speichern"}</button><button type="button" data-act="cancel">Abbrechen</button></div></form>`}
 
 function renderText(){if(chap==="NEU")return renderNew();const c=CH().find(x=>x.id===chap)||CH()[0];chap=c.id;
- const as=myAnts();let h=`<section class="chap"><div class="bar"><div><h2>${esc(c.t)}</h2><span class="muted">${c.p.length} Absätze · ${as.filter(a=>a.ch===chap).length} Anträge</span></div>
+ const as=myAnts();let h=`<section class="chap"><div class="bar"><div><h2>${esc(c.t)}</h2><span class="muted">${c.p.filter(t=>!t.startsWith('## ')).length} Absätze · ${as.filter(a=>a.ch===chap).length} Anträge</span></div>
  <button data-act="open" data-p="${esc(docId+":"+chap+":neu")}">+ Neuen Absatz vorschlagen</button></div>`;
  if(openForm===docId+":"+chap+":neu")h+=`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Neuer Absatz für dieses Kapitel</span></div><div class="side">${formHTML(openForm,chap,"")}</div></div>`;
  if(!c.p.length)h+=`<div class="empty">Überschrift ohne eigenen Text – die Absätze stehen in den Unterkapiteln.</div>`;
- c.p.forEach((t,i)=>{const id=pid(chap,i);const ps=as.filter(a=>a.p===id);const ed=ps.find(a=>openForm==="edit:"+a.id);
-  h+=`<div class="para" id="p-${esc(id)}"><div class="ptext"><span class="pnr">${esc(chap)}.${i+1}</span><span>${esc(t)}</span></div>
+ let nr=0;c.p.forEach((t,i)=>{if(t.startsWith('## ')){h+=`<h3 class="sub">${esc(t.slice(3))}</h3>`;return}nr++;const id=pid(chap,i);const ps=as.filter(a=>a.p===id);const ed=ps.find(a=>openForm==="edit:"+a.id);
+  h+=`<div class="para" id="p-${esc(id)}"><div class="ptext"><span class="pnr">${esc(chap)}.${nr}</span><span>${esc(t)}</span></div>
   <div class="side">${ps.map(a=>openForm==="edit:"+a.id?formHTML(id,chap,t,a):antHTML(a)).join("")}${openForm===id?formHTML(id,chap,t):`<button data-act="open" data-p="${esc(id)}">+ Änderung vorschlagen</button>`}</div></div>`});
  const free=as.filter(a=>a.ch===chap&&/:neu$/.test(a.p));
  if(free.length)h+=`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Vorgeschlagene neue Absätze</span></div><div class="side">${free.map(a=>openForm==="edit:"+a.id?formHTML(a.p,chap,"",a):antHTML(a)).join("")}</div></div>`;
