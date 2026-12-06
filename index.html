@@ -40,6 +40,7 @@ nav.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-
     <button data-v="text" aria-pressed="true">Programmtext</button>
     <button data-v="tracker" aria-pressed="false">Tracker</button>
     <button data-v="synopse" aria-pressed="false">Synopse</button>
+    <button id="adminbtn" data-act="admin" title="Nur für den Programmverantwortlichen">Freigabe</button>
   </nav>
 </header>
 <style>
@@ -78,6 +79,8 @@ h3.sub{font:600 19px/1.25 "Source Serif 4",Georgia,serif;margin:26px 0 10px;padd
 .pnr{font:600 12px Inter,sans-serif;color:var(--mute);padding-top:5px}
 .side{display:flex;flex-direction:column;gap:10px}
 .ant{border-left:3px solid var(--acc);background:var(--bg);border-radius:0 10px 10px 0;padding:10px 12px}
+.pill.dec-angenommen{background:var(--acc);color:#fff}.pill.dec-abgelehnt{background:var(--red);color:#fff}
+.ant[data-s=offen]{border-color:var(--mute)}
 .ant[data-s=abgelehnt]{border-color:var(--red);opacity:.75}
 .ant[data-s=idee]{border-color:var(--mute)}
 .ant[data-s=diskussion]{border-color:var(--warn)}
@@ -118,8 +121,10 @@ td.k{white-space:nowrap;font-weight:600}
 
 <script>
 {
-const ST=[["idee","Idee"],["diskussion","In Diskussion"],["einig","Einig"],["fertig","Fertig formuliert"],["abgelehnt","Verworfen"]];
+const ST=[["offen","Offen"],["angenommen","Angenommen"],["abgelehnt","Abgelehnt"]];
 const stLabel=s=>(ST.find(x=>x[0]===s)||ST[0])[1];
+let decs={},pin=null;try{pin=localStorage.getItem("su-pin")}catch(e){}
+const dec=a=>decs[a.id]||"offen";const pro=a=>(a.votes||[]).length,con=a=>(a.contra||[]).length,score=a=>pro(a)-con(a);
 const ART={ersetzen:"Neufassung",ergaenzen:"Ergänzung",streichen:"Streichung"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=s=>document.querySelector(s);
@@ -151,8 +156,12 @@ async function save(col,id,data,mode){
  catch(e){toast("Speichern fehlgeschlagen: "+(e.message||e));return false}}
 async function load(){const r=await fetch(`${SB}/rest/v1/items?select=col,id,data`,{headers:H});if(!r.ok)throw new Error(r.status);const rows=await r.json();
  ants=rows.filter(x=>x.col==="antraege").map(x=>({id:x.id,...x.data}));cms=rows.filter(x=>x.col==="kommentare").map(x=>({id:x.id,...x.data}));
+ try{const d=await fetch(`${SB}/rest/v1/decisions?select=id,status`,{headers:H}).then(r=>r.json());decs=Object.fromEntries(d.map(x=>[x.id,x.status]))}catch(e){}
  if(!document.querySelector("form.form input:focus,form.form textarea:focus,.cm input:focus"))render()}
 function askName(){const c=$("#conn");c.style.display="";c.innerHTML=`<form id="nm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label for="nmi">Wer bist du? Dein Name steht an deinen Anträgen und Kommentaren.</label><input id="nmi" style="max-width:220px" placeholder="Vorname" value="${esc(me||"")}"><button class="pri">Speichern</button></form>`}
+document.addEventListener("submit",async e=>{if(e.target.id!=="pinf")return;e.preventDefault();e.stopImmediatePropagation();const v=$("#pini").value.trim();
+ const ok=await fetch(`${SB}/rest/v1/rpc/check_pin`,{method:"POST",headers:H,body:JSON.stringify({p_pin:v})}).then(r=>r.json()).catch(()=>false);
+ if(ok===true){pin=v;try{localStorage.setItem("su-pin",v)}catch(x){}$("#conn").style.display="none";toast("Freigabe-Modus aktiv");render()}else toast("Falscher PIN")},true);
 document.addEventListener("submit",e=>{if(e.target.id!=="nm")return;e.preventDefault();e.stopImmediatePropagation();const v=$("#nmi").value.trim();if(!v)return;me=v;try{localStorage.setItem("su-name",v)}catch(x){}$("#conn").style.display="none";render()},true);
 
 function paraText(a){const c=CH().find(c=>c.id===a.ch);if(!c)return null;const m=/:(\d+)$/.exec(a.p||"");return m?c.p[+m[1]-1]:null}
@@ -160,20 +169,22 @@ function pRef(a){const m=/:(\d+)$/.exec(a.p||"");if(!m)return `${a.ch} neu`;cons
 
 function renderDocbar(){$("#docbar").innerHTML=DOCS.map(d=>{const n=ants.filter(a=>a.doc===d.id).length;
  return `<button data-doc="${d.id}" aria-pressed="${d.id===docId}">${esc(d.title)}<small>${esc(d.sub)} · ${n} Anträge</small></button>`}).join("")}
-function renderStats(){const as=myAnts(),by=s=>as.filter(a=>a.status===s).length,np=CH().reduce((n,c)=>n+c.p.filter(t=>!t.startsWith('## ')).length,0);
- $("#stats").innerHTML=`<div><b>${np}</b>Absätze</div><div><b>${as.length}</b>Anträge</div><div><b>${by("idee")+by("diskussion")}</b>offen</div><div><b>${by("einig")+by("fertig")}</b>einig</div>`}
+function renderStats(){const as=myAnts(),by=s=>as.filter(a=>dec(a)===s).length,np=CH().reduce((n,c)=>n+c.p.filter(t=>!t.startsWith('## ')).length,0);
+ $("#stats").innerHTML=`<div><b>${np}</b>Absätze</div><div><b>${as.length}</b>Anträge</div><div><b>${by("offen")}</b>offen</div><div><b>${by("angenommen")}</b>angenommen</div>`}
 function renderToc(){const c={};for(const a of myAnts())c[a.ch]=(c[a.ch]||0)+1;
  $("#toc").innerHTML=CH().map(k=>`<a href="#${docId}" data-c="${esc(k.id)}" class="${view==="text"&&chap===k.id?"on":""}" style="${/\./.test(k.id)?"padding-left:20px":""}"><span>${esc(k.t)}</span><span class="n">${c[k.id]?c[k.id]+" Antr.":""}</span></a>`).join("")+
  `<a href="#${docId}" data-c="NEU" class="${chap==="NEU"?"on":""}"><span>+ Neue Kapitel / Themen</span><span class="n">${c.NEU?c.NEU+" Antr.":""}</span></a>`}
 
-function antHTML(a){const vs=a.votes||[];const mine=me&&vs.includes(me);const cs=cms.filter(c=>c.ant===a.id).sort((x,y)=>x.t-y.t);
- return `<div class="ant" data-s="${esc(a.status)}">
+function antHTML(a){const vs=a.votes||[],cs2=a.contra||[];const mine=me&&vs.includes(me),mineC=me&&cs2.includes(me),d=dec(a);const cs=cms.filter(c=>c.ant===a.id).sort((x,y)=>x.t-y.t);
+ return `<div class="ant" data-s="${esc(d)}">
  ${a.titel?`<div style="font-weight:600;margin-bottom:4px">${esc(a.titel)}</div>`:""}
  ${a.art==="streichen"?`<div class="neu"><del>Streichen</del>${a.neu?"\n"+esc(a.neu):""}</div>`:`<div class="neu">${esc(a.neu)}</div>`}
  ${a.why?`<div class="why">${esc(a.why)}</div>`:""}
  <div class="meta"><span class="pill">${esc(ART[a.art]||a.art)}</span>
- <select data-act="st" data-id="${esc(a.id)}" aria-label="Status">${ST.map(([k,l])=>`<option value="${k}"${a.status===k?" selected":""}>${l}</option>`).join("")}</select>
- <button data-act="vote" data-id="${esc(a.id)}" aria-pressed="${!!mine}">${mine?"✓ ":""}Zustimmung ${vs.length}</button>
+ <span class="pill dec-${esc(d)}">${esc(stLabel(d))}</span>
+ <button data-act="vote" data-id="${esc(a.id)}" aria-pressed="${!!mine}">${mine?"✓ ":""}Dafür ${vs.length}</button>
+ <button data-act="contra" data-id="${esc(a.id)}" aria-pressed="${!!mineC}">${mineC?"✓ ":""}Dagegen ${cs2.length}</button>
+ ${pin?`<button class="pri" data-act="dec" data-s="angenommen" data-id="${esc(a.id)}">Annehmen</button><button data-act="dec" data-s="abgelehnt" data-id="${esc(a.id)}">Ablehnen</button>${d!=="offen"?`<button data-act="dec" data-s="offen" data-id="${esc(a.id)}">Zurücksetzen</button>`:""}`:""}
  <button data-act="edit" data-id="${esc(a.id)}">Bearbeiten</button>
  <button data-act="del" data-id="${esc(a.id)}">Löschen</button>
  <span class="${a.by==="claude"?"by-claude":"muted"}">${esc(who(a.by))}</span></div>
@@ -203,54 +214,62 @@ function renderNew(){const as=myAnts().filter(a=>a.ch==="NEU");const p=docId+":N
  ${openForm===p?`<div class="para new"><div class="ptext"><span class="pnr">neu</span><span class="muted">Neues Thema</span></div><div class="side">${formHTML(p,"NEU","")}</div></div>`:""}
  ${as.length?`<div class="side">${as.map(a=>openForm==="edit:"+a.id?formHTML(a.p,"NEU","",a):antHTML(a)).join("")}</div>`:`<div class="empty">Noch keine neuen Themen.</div>`}</section>`}
 
-function renderTracker(){let as=myAnts().filter(a=>(!flt.s||a.status===flt.s)&&(!flt.c||a.ch===flt.c)&&(!flt.q||((a.titel||"")+" "+a.neu+" "+a.why).toLowerCase().includes(flt.q.toLowerCase())));
+function renderTracker(){let as=myAnts().filter(a=>(!flt.s||dec(a)===flt.s)&&(!flt.c||a.ch===flt.c)&&(!flt.q||((a.titel||"")+" "+a.neu+" "+a.why).toLowerCase().includes(flt.q.toLowerCase())));
  const order=Object.fromEntries(CH().map((c,i)=>[c.id,i]));order.NEU=999;
- as.sort((a,b)=>(order[a.ch]??998)-(order[b.ch]??998)||(b.votes||[]).length-(a.votes||[]).length);
+ as.sort((a,b)=>(order[a.ch]??998)-(order[b.ch]??998)||score(b)-score(a));
  return `<h2 style="font:600 26px 'Source Serif 4',serif;margin:0 0 12px">Alle Änderungsanträge · ${esc(D().title)}</h2>
  <div class="filters"><select data-f="s" aria-label="Status"><option value="">Alle Status</option>${ST.map(([k,l])=>`<option value="${k}"${flt.s===k?" selected":""}>${l}</option>`).join("")}</select>
  <select data-f="c" aria-label="Kapitel"><option value="">Alle Kapitel</option>${CH().map(c=>`<option value="${esc(c.id)}"${flt.c===c.id?" selected":""}>${esc(c.t)}</option>`).join("")}<option value="NEU"${flt.c==="NEU"?" selected":""}>Neue Themen</option></select>
  <input data-f="q" placeholder="Suchen …" value="${esc(flt.q)}" style="max-width:240px" aria-label="Suche"></div>
- ${as.length?`<table class="stack"><thead><tr><th>Stelle</th><th>Art</th><th>Vorschlag</th><th>Status</th><th>Zust.</th><th>Von</th></tr></thead><tbody>
- ${as.map(a=>{const t=(a.titel?a.titel+": ":"")+(a.neu||a.why||"");return `<tr><td class="k"><a href="#${docId}" data-c="${esc(a.ch)}">${esc(pRef(a))}</a></td><td>${esc(ART[a.art]||a.art)}</td><td>${esc(t.slice(0,170))}${t.length>170?"…":""}</td><td>${esc(stLabel(a.status))}</td><td>${(a.votes||[]).length}</td><td>${esc(who(a.by))}</td></tr>`}).join("")}</tbody></table>`
+ ${as.length?`<table class="stack"><thead><tr><th>Stelle</th><th>Art</th><th>Vorschlag</th><th>Entscheidung</th><th>Dafür</th><th>Dagegen</th><th>Saldo</th><th>Von</th></tr></thead><tbody>
+ ${as.map(a=>{const t=(a.titel?a.titel+": ":"")+(a.neu||a.why||"");return `<tr><td class="k"><a href="#${docId}" data-c="${esc(a.ch)}">${esc(pRef(a))}</a></td><td>${esc(ART[a.art]||a.art)}</td><td>${esc(t.slice(0,170))}${t.length>170?"…":""}</td><td>${esc(stLabel(dec(a)))}</td><td>${pro(a)}</td><td>${con(a)}</td><td>${score(a)>0?"+":""}${score(a)}</td><td>${esc(who(a.by))}</td></tr>`}).join("")}</tbody></table>`
  :`<div class="empty">Keine Anträge für diesen Filter.</div>`}`}
 
-const done=()=>myAnts().filter(a=>a.status==="einig"||a.status==="fertig");
+const done=()=>myAnts().filter(a=>dec(a)==="angenommen");
 function synText(){return done().map(a=>`[${pRef(a)}]${a.titel?" "+a.titel:""}\nALT: ${paraText(a)||"–"}\nNEU: ${a.art==="streichen"?"(gestrichen)":a.neu}\nBegründung: ${a.why||"–"}\n`).join("\n")}
 function renderSynopse(){const as=done();
  let h=`<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h2 style="font:600 26px 'Source Serif 4',serif;margin:0">Synopse · ${esc(D().title)}</h2><button class="pri" data-act="copy">Synopse kopieren</button></div>
- <p class="muted" style="margin-top:0">Alle Anträge mit Status „Einig“ oder „Fertig formuliert“.</p>`;
+ <p class="muted" style="margin-top:0">Alle vom Programmverantwortlichen angenommenen Anträge.</p>`;
  if(!as.length)return h+`<div class="empty">Noch keine beschlossenen Änderungen.</div>`;
  h+=`<div class="syn"><div class="h">Bisherige Fassung</div><div class="h">Neue Fassung</div><div class="h">Begründung</div>`;
  for(const a of as)h+=`<div data-l="Alt · ${esc(pRef(a))}"><b>${esc(pRef(a))}${a.titel?" "+esc(a.titel):""}</b>\n${esc(paraText(a)||"–")}</div><div data-l="Neu">${a.art==="streichen"?"<del>gestrichen</del>":esc(a.neu)}</div><div class="w" data-l="Begründung">${esc(a.why||"–")}</div>`;
  return h+"</div>"}
 
 function render(){if(!DOCS.length)return;renderDocbar();renderStats();renderToc();$("#docsub").textContent=D().title+" · "+D().sub;
- document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));
+ document.querySelectorAll("nav.tabs button[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));const ab=$("#adminbtn");if(ab)ab.textContent=pin?"Freigabe beenden":"Freigabe";
  $("#main").innerHTML=view==="tracker"?renderTracker():view==="synopse"?renderSynopse():renderText()}
 function go(v,c){view=v;if(c)chap=c;openForm=null;render();window.scrollTo(0,0)}
 
 document.addEventListener("click",async e=>{
  const dc=e.target.closest("[data-doc]");if(dc){docId=dc.dataset.doc;chap=CH()[0].id;flt={s:"",q:"",c:""};try{history.replaceState(null,"","#"+docId)}catch(x){}go(view);return}
- const tab=e.target.closest("nav.tabs button");if(tab){go(tab.dataset.v);return}
+ const tab=e.target.closest("nav.tabs button[data-v]");if(tab){go(tab.dataset.v);return}
  const lk=e.target.closest("a[data-c]");if(lk){e.preventDefault();go("text",lk.dataset.c);return}
  const b=e.target.closest("[data-act]");if(!b||b.tagName==="FORM"||b.tagName==="SELECT")return;
  const a=b.dataset.act,id=b.dataset.id;
  if(a==="open"){openForm=b.dataset.p;render();$("form[data-act=new] textarea")?.focus()}
  else if(a==="edit"){openForm="edit:"+id;render()}
  else if(a==="cancel"){openForm=null;render()}
- else if(a==="vote"){const x=ants.find(y=>y.id===id);if(!x||!me)return (askName(),toast("Bitte zuerst deinen Namen eingeben"));const vs=new Set(x.votes||[]);vs.has(me)?vs.delete(me):vs.add(me);await save("antraege",id,{votes:[...vs]},"upd")}
+ else if(a==="vote"||a==="contra"){if(!me)return (askName(),toast("Bitte zuerst deinen Namen eingeben"));
+  try{const r=await fetch(`${SB}/rest/v1/items?select=data&col=eq.antraege&id=eq.${encodeURIComponent(id)}`,{headers:H}).then(r=>r.json());const x=r[0]?.data;if(!x)return;
+   const P=new Set(x.votes||[]),C=new Set(x.contra||[]);const [mine,other]=a==="vote"?[P,C]:[C,P];
+   if(mine.has(me))mine.delete(me);else{mine.add(me);other.delete(me)}
+   const i=ants.findIndex(y=>y.id===id);if(i>=0)ants[i]={...ants[i],...x};
+   await save("antraege",id,{...x,votes:[...P],contra:[...C]},"upd")}catch(err){toast("Abstimmung fehlgeschlagen")}}
+ else if(a==="dec"){if(!pin)return;const r=await fetch(`${SB}/rest/v1/rpc/decide`,{method:"POST",headers:H,body:JSON.stringify({p_id:id,p_status:b.dataset.s,p_pin:pin})});
+  if(!r.ok){toast("Freigabe abgelehnt – PIN prüfen");return}toast(b.dataset.s==="angenommen"?"Angenommen":b.dataset.s==="abgelehnt"?"Abgelehnt":"Zurückgesetzt");await load()}
+ else if(a==="admin"){if(pin){pin=null;try{localStorage.removeItem("su-pin")}catch(x){}toast("Freigabe-Modus beendet");render();return}
+  const c=$("#conn");c.style.display="";c.innerHTML=`<form id="pinf" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label for="pini">Freigabe-PIN des Programmverantwortlichen:</label><input id="pini" type="password" style="max-width:180px" autocomplete="off"><button class="pri">Anmelden</button></form>`;$("#pini").focus()}
  else if(a==="del"){if(b.dataset.sure){await save("antraege",id,null,"del");for(const c of cms.filter(c=>c.ant===id))await save("kommentare",c.id,null,"del")}else{b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Löschen"}},3000)}}
  else if(a==="copy"){try{await navigator.clipboard.writeText(synText());toast("Synopse kopiert")}catch(err){toast("Kopieren nicht erlaubt")}}
 });
 document.addEventListener("change",async e=>{
- const s=e.target.closest("select[data-act=st]");if(s){await save("antraege",s.dataset.id,{status:s.value},"upd");return}
  const f=e.target.closest("select[data-f]");if(f){flt[f.dataset.f]=f.value;render()}
 });
 document.addEventListener("input",e=>{const f=e.target.closest("input[data-f]");if(f){flt.q=f.value;const pos=f.selectionStart;render();const n=$("input[data-f=q]");n.focus();n.setSelectionRange(pos,pos)}});
 document.addEventListener("submit",async e=>{e.preventDefault();const f=e.target,a=f.dataset.act;
  if(a==="new"){const art=f.art.value,neu=f.neu.value.trim();if(art!=="streichen"&&!neu)return toast("Bitte Wortlaut eingeben");
   const base={art,neu,why:f.why.value.trim(),titel:f.titel?f.titel.value.trim():""};
-  const ok=f.dataset.id?await save("antraege",f.dataset.id,base,"upd"):await save("antraege",uid(),{...base,doc:docId,p:f.dataset.p,ch:f.dataset.c,status:"idee",votes:me?[me]:[],by:me||"",t:Date.now()});
+  const ok=f.dataset.id?await save("antraege",f.dataset.id,base,"upd"):await save("antraege",uid(),{...base,doc:docId,p:f.dataset.p,ch:f.dataset.c,status:"idee",votes:me?[me]:[],contra:[],by:me||"",t:Date.now()});
   if(ok){openForm=null;toast("Gespeichert");render()}}
  else if(a==="cm"){const t=f.t.value.trim();if(!t)return;if(await save("kommentare",uid(),{ant:f.dataset.id,text:t,by:me||"",t:Date.now()}))f.reset()}
 });
