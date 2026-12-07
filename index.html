@@ -96,6 +96,7 @@ h3.sub{font:600 19px/1.25 "Source Serif 4",Georgia,serif;margin:26px 0 10px;padd
 .pill{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--accbg);white-space:nowrap}
 .cm{font-size:13px;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
 .cm p{margin:3px 0}
+.cm .cmdel{min-height:26px;padding:1px 8px;font-size:12px;margin-left:6px;color:var(--red);border-color:var(--line)}
 .cm form{display:flex;gap:6px;margin-top:6px}
 .cm input{padding:6px 9px}
 .form{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -191,7 +192,7 @@ function antHTML(a){const vs=a.votes||[],cs2=a.contra||[];const mine=me&&vs.incl
  <button data-act="edit" data-id="${esc(a.id)}">Bearbeiten</button>
  <button data-act="del" data-id="${esc(a.id)}">Löschen</button>
  <span class="${a.by==="claude"?"by-claude":"muted"}">${esc(who(a.by))}</span></div>
- <div class="cm">${cs.map(c=>`<p><b>${esc(who(c.by))}:</b> ${esc(c.text)}</p>`).join("")}
+ <div class="cm">${cs.map(c=>`<p><b>${esc(who(c.by))}:</b> ${esc(c.text)}${pin?` <button class="cmdel" data-act="delcm" data-id="${esc(c.id)}" title="Kommentar löschen" aria-label="Kommentar löschen">Löschen</button>`:""}</p>`).join("")}
  <form data-act="cm" data-id="${esc(a.id)}"><input name="t" placeholder="Kommentar …" aria-label="Kommentar"><button>Senden</button></form></div></div>`}
 
 function formHTML(p,ch,orig,a){a=a||{};return `<form class="form" data-act="new" data-p="${esc(p)}" data-c="${esc(ch)}" data-id="${esc(a.id||"")}">
@@ -258,11 +259,14 @@ document.addEventListener("click",async e=>{
    if(mine.has(me))mine.delete(me);else{mine.add(me);other.delete(me)}
    const i=ants.findIndex(y=>y.id===id);if(i>=0)ants[i]={...ants[i],...x};
    await save("antraege",id,{...x,votes:[...P],contra:[...C]},"upd")}catch(err){toast("Abstimmung fehlgeschlagen")}}
+ else if(a==="delcm"){if(!pin)return;if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Wirklich?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Löschen"}},3000);return}
+  const r=await fetch(`${SB}/rest/v1/rpc/delete_comment`,{method:"POST",headers:H,body:JSON.stringify({p_id:id,p_pin:pin})});
+  if(!r.ok){toast("Löschen abgelehnt – PIN prüfen");return}toast("Kommentar gelöscht");await load()}
  else if(a==="dec"){if(!pin)return;const r=await fetch(`${SB}/rest/v1/rpc/decide`,{method:"POST",headers:H,body:JSON.stringify({p_id:id,p_status:b.dataset.s,p_pin:pin})});
   if(!r.ok){toast("Freigabe abgelehnt – PIN prüfen");return}toast(b.dataset.s==="angenommen"?"Angenommen":b.dataset.s==="abgelehnt"?"Abgelehnt":"Zurückgesetzt");await load()}
  else if(a==="admin"){if(pin){pin=null;try{localStorage.removeItem("su-pin")}catch(x){}toast("Freigabe-Modus beendet");render();return}
   const c=$("#conn");c.style.display="";c.innerHTML=`<form id="pinf" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label for="pini">Freigabe-PIN des Programmverantwortlichen:</label><input id="pini" type="password" style="max-width:180px" autocomplete="off"><button class="pri">Anmelden</button></form>`;$("#pini").focus()}
- else if(a==="del"){if(b.dataset.sure){await save("antraege",id,null,"del");for(const c of cms.filter(c=>c.ant===id))await save("kommentare",c.id,null,"del")}else{b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Löschen"}},3000)}}
+ else if(a==="del"){if(b.dataset.sure){await save("antraege",id,null,"del");if(pin)for(const c of cms.filter(c=>c.ant===id))await fetch(`${SB}/rest/v1/rpc/delete_comment`,{method:"POST",headers:H,body:JSON.stringify({p_id:c.id,p_pin:pin})})}else{b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Löschen"}},3000)}}
  else if(a==="copy"){try{await navigator.clipboard.writeText(synText());toast("Synopse kopiert")}catch(err){toast("Kopieren nicht erlaubt")}}
 });
 document.addEventListener("change",async e=>{
